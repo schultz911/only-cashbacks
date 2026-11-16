@@ -131,6 +131,8 @@ interface RecommendationContext {
   isBmsOrDistrictOrBms: boolean;
 
   isUtilityCat: boolean;
+  isHsbcUtility: boolean;
+  isHsbcShopping: boolean;
   isGamblingName: boolean;
   isGamblingCat: boolean;
   isNykaaOrBeauty: boolean;
@@ -246,11 +248,13 @@ function findBestBenefit(card: Card, cardCycle: string, ctx: RecommendationConte
     }
 
     const pLower = descLForOnline;
-    if (ctx.platL && pLower.includes(ctx.platL)) matchScore = 100 + (benefit.percentValue || 0);
-    else if (pLower.includes(ctx.catL) && ctx.catL !== 'other') matchScore = 50 + (benefit.percentValue || 0);
-    else if (card.id === 'hsbc-live-plus' && !ctx.isIntl && (ctx.isGrocery || ctx.isFoodDelivery || ctx.isDining)) {
-      if (pLower.includes('dining') || pLower.includes('grocery') || pLower.includes('groceries') || pLower.includes('food')) matchScore = 60;
+    if (card.id === 'hsbc-live-plus' && benefit.category === 'Dining') {
+      // Keep the existing shared benefit and tracking key for all accelerated categories.
+      if (ctx.isIntl || !(ctx.isGrocery || ctx.isFoodDelivery || ctx.isDining || ctx.isHsbcShopping || ctx.isHsbcUtility)) continue;
+      matchScore = 60;
     }
+    else if (ctx.platL && pLower.includes(ctx.platL)) matchScore = 100 + (benefit.percentValue || 0);
+    else if (pLower.includes(ctx.catL) && ctx.catL !== 'other') matchScore = 50 + (benefit.percentValue || 0);
     else if ((ctx.isFoodDelivery || ctx.isDining) && (pLower.includes('swiggy') || pLower.includes('district') || pLower.includes('dining'))) {
       matchScore = 70;
     }
@@ -439,6 +443,12 @@ function evaluateCard(card: Card, ctx: RecommendationContext, kiwiNeonEarnRate: 
       isExcluded = true;
       benefitText = `Excluded category (${isExcludedCat})`;
 
+      if (card.id === 'hsbc-live-plus' && ctx.isHsbcUtility &&
+        ['utilities', 'utility', 'bills', 'bill', 'telecom', 'internet'].includes(isExcludedCat)) {
+        isExcluded = false;
+        benefitText = 'Base Rewards';
+      }
+
       if (isExcludedCat === 'gaming' && !ctx.isGamblingCat && !ctx.isGamblingName) {
         if (card.id === 'hsbc-live-plus' || card.id === 'kotak-811-infinity') {
           if (benefitText.includes('Excluded category')) {
@@ -480,6 +490,7 @@ function evaluateCard(card: Card, ctx: RecommendationContext, kiwiNeonEarnRate: 
   const exclusion = card.benefits.find(b => {
     if (b.type !== 'exclusion') return false;
     const bCatL = b.categoryLower!;
+    if (card.id === 'hsbc-live-plus' && bCatL === 'jewellery' && /\bjewelry\b/.test(`${ctx.catL} ${ctx.nameL} ${ctx.platL}`)) return true;
     return ctx.catL === bCatL || ctx.nameL.includes(bCatL) || ctx.platL === bCatL;
   });
 
@@ -735,6 +746,9 @@ export function getRecommendations(
 
   // Optimization: Precompute values that are constant across all cards
   const isUtilityCat = catL.includes('utility') || catL.includes('utilities');
+  const isHsbcUtility = /\b(utility|utilities|bills?|electricity|gas|water|telecom|internet|broadband|recharge|dth)\b/.test(catL);
+  const isHsbcShopping = /\b(shopping|retail|e-commerce|apparel|clothing|fashion|footwear|electronics|beauty|cosmetics|accessories|department stores?)\b/.test(catL) &&
+    !/\b(amazon|amzn|flipkart|fkrt|myntra)\b/.test(`${nameL} ${platL}`);
   const isGamblingName = nameL.includes('gambling');
   const isGamblingCat = catL.includes('gambling');
   const isTataNeuUtility = catL.includes('utilities') || nameL.includes('internet') || nameL.includes('bill') || nameL.includes('bills') || nameL.includes('toll') || nameL.includes('tata play') || nameL.includes('fastag');
@@ -887,6 +901,7 @@ export function getRecommendations(
     isTataNeuAppMerchant, isTataNeuPartnerMerchant, isTataNeuUtility,
     isBmsOrDistrict, isBmsOrDistrictOrBms,
     isUtilityCat, isGamblingName, isGamblingCat, isNykaaOrBeauty, isHotelCatOrName, isCleartripOrTravel,
+    isHsbcUtility, isHsbcShopping,
     isHdfcSwiggyExcludedCat, isBmsName, isDistrictName, isFoodName, isEazydiner, isAjioNameOrPlat, isAjio,
     isCinepolisName, isDistrictPlat,
     currentQuarterCycle, cinepolisDiscount, ajioDisc,

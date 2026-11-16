@@ -1,5 +1,63 @@
 import { describe, it, expect } from 'vitest';
 import { getRecommendations } from './recommendation';
+import { getRecommendations as getMcpRecommendations } from '../../mcp-server/src/lib/recommendation';
+
+describe.each([
+  ['app', getRecommendations],
+  ['MCP', getMcpRecommendations],
+] as const)('HSBC Live+ %s recommendations', (_engine, recommend) => {
+  it.each([
+    ['Pantaloons', 'Apparel'], ['Westside', 'Clothing'], ['Zudio', 'Fashion'],
+    ['H&M', 'Apparel'], ['Bata', 'Footwear'], ['Skechers', 'Footwear'],
+    ['Adidas', 'Shopping'], ['Croma', 'Electronics'], ['Mobile retailer', 'Shopping'],
+    ['Lifestyle', 'Department Stores'], ['Shoppers Stop', 'Shopping'],
+    ['Sephora', 'Beauty'], ['Beauty retailer', 'Cosmetics'], ['Watch retailer', 'Accessories'],
+    ['BESCOM', 'Utilities'], ['Gas provider', 'Gas'], ['Water board', 'Water'],
+    ['Airtel', 'Telecom'], ['ISP', 'Internet'], ['Power provider', 'Electricity'],
+    ['Local provider', 'Utility Bills'], ['ISP', 'Broadband'],
+    ['Swiggy', 'Food Delivery'], ['Local restaurant', 'Dining'], ['BigBasket', 'Grocery'],
+  ])('earns 10%% at %s (%s), online and offline', (name, category) => {
+    for (const isOnline of [true, false]) {
+      const result = recommend({ name, category, isOnline }, 1000, isOnline, false, false, {}, {}, 2, ['hsbc-live-plus']);
+      expect(result?.cashbackEarned).toBe(100);
+    }
+  });
+
+  it.each([
+    ['Amazon', 'E-commerce', 'Amazon'], ['Amazon fashion', 'Apparel', ''],
+    ['Flipkart', 'Shopping', 'Flipkart'], ['Myntra', 'Apparel', 'Myntra'],
+    ['Clothing retailer', 'Apparel', 'Myntra'], ['Local service', 'Services', ''],
+  ])('earns the 1.5%% base rate at %s on %s via %s', (name, category, platform) => {
+    const result = recommend({ name, category, platform, isOnline: true }, 1000, true, false, false, {}, {}, 2, ['hsbc-live-plus']);
+    expect(result?.cashbackEarned).toBe(15);
+  });
+
+  it.each([
+    ['Jewellery shop', 'Jewellery'], ['Jewelry shop', 'Jewelry'],
+    ['Tanishq', 'Jewellery'], ['Fuel station', 'Fuel'], ['Landlord', 'Rent'],
+    ['FASTag toll', 'Utilities'], ['Insurance bill', 'Utilities'], ['Wallet load', 'Utilities'],
+  ])('preserves exclusions for %s (%s)', (name, category) => {
+    expect(recommend({ name, category, isOnline: true }, 1000, true, false, false, {}, {}, 2, ['hsbc-live-plus'])).toBeNull();
+  });
+
+  it('ranks eligible retail above a 5% cashback card', () => {
+    const result = recommend({ name: 'Sephora', category: 'Beauty', isOnline: true }, 1000, true, false, false, {}, {}, 2, ['hsbc-live-plus', 'sbi-cashback']);
+    expect(result?.bestCard.id).toBe('hsbc-live-plus');
+    expect(result?.cashbackEarned).toBe(100);
+  });
+
+  it('preserves the ₹1,200 cap and exhausted-card base fallback', () => {
+    const merchant = { name: 'Croma', category: 'Shopping', isOnline: false };
+    expect(recommend(merchant, 15000, false, false, false, {}, {}, 2, ['hsbc-live-plus'])?.cashbackEarned).toBe(1200);
+    expect(recommend(merchant, 1000, false, false, false, { 'hsbc-live-plus': true }, {}, 2, ['hsbc-live-plus'])?.cashbackEarned).toBe(15);
+  });
+
+  it('preserves international and Scan & Pay restrictions', () => {
+    const merchant = { name: 'Croma', category: 'Shopping', isOnline: true };
+    expect(recommend(merchant, 1000, true, true, false, {}, {}, 2, ['hsbc-live-plus'])).toBeNull();
+    expect(recommend(merchant, 1000, true, false, true, {}, {}, 2, ['hsbc-live-plus'])).toBeNull();
+  });
+});
 
 describe('OneCard airport dining offer', () => {
   it.each([
