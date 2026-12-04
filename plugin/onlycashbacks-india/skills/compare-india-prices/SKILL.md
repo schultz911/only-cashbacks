@@ -17,7 +17,7 @@ The app's displayed card selection is authoritative ownership data. Use the auth
 
 Use the current user's saved exhausted-card state, offer usage, remaining caps, billing dates and configured reward values. Refresh account context for every new comparison. If an offer or recommendation names a real card outside the authenticated selection, exclude it from the comparison. Keep supported payment routes distinct from owned cards.
 
-If authentication is required, present the returned browser link and let the user sign in, then verify in the same tool session. If pairing is used, poll only the pairing code returned for this connection. Reconnect after expiry or server redeploy. A website login alone does not establish an authenticated MCP connection. If the wallet cannot be loaded or a selection is missing, report that condition and do not calculate personalized savings. Do not treat the all-cards sentinel as missing data.
+Reuse the host's OAuth connection across calls and chats. If the host says the connection requires reauthentication, use its connection prompt and verify the wallet afterward. For local browser pairing, present the returned link and poll only the pairing code returned for this connection. A website login alone does not establish an authenticated MCP connection. If the wallet cannot be loaded or a selection is missing, report that condition and do not calculate personalized savings. Do not treat the all-cards sentinel as missing data.
 
 Read [connection readiness](references/connection-readiness.md) for packaging and recovery guidance. It does not replace live discovery.
 

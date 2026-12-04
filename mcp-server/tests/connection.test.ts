@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import crypto from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Server } from 'node:http';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -28,14 +31,20 @@ beforeEach(async () => {
   vi.stubEnv('OAUTH_CLIENT_SIGNING_KEY', 'integration-tests-only-persistent-signing-key');
   identity.wallet = { walletCards: ['sbi-cashback'] };
   identity.otherWallet = null;
+  await startServer();
+});
+async function startServer() {
   http = createRemoteApp().listen(0, '127.0.0.1');
   await new Promise<void>(resolve => http.once('listening', resolve));
   origin = `http://127.0.0.1:${(http.address() as any).port}`;
-});
-afterEach(async () => {
+}
+async function stopServer() {
   await Promise.all(clients.splice(0).map(client => client.close()));
   http.closeAllConnections();
   await new Promise<void>((resolve, reject) => http.close(err => err ? reject(err) : resolve()));
+}
+afterEach(async () => {
+  await stopServer();
   vi.unstubAllEnvs();
 });
 const post = (path: string, body: object) => fetch(origin + path, {
@@ -96,6 +105,49 @@ describe('OnlyCashbacks plugin connection', () => {
     expect(tools).toHaveLength(4);
     for (const tool of tools) {
       expect(tool.annotations).toMatchObject({ readOnlyHint: tool.name !== 'authenticate', destructiveHint: false, openWorldHint: tool.name === 'authenticate' });
+    }
+  });
+  it('declares which tools use the saved OAuth connection', async () => {
+    const { client } = await connect();
+    const { tools } = await client.listTools();
+    const wallet = { type: 'oauth2', scopes: ['wallet'] };
+    expect(Object.fromEntries(tools.map(tool => [tool.name, tool._meta?.securitySchemes]))).toEqual({
+      authenticate: [wallet], find_best_card: [wallet],
+      list_cards: [{ type: 'noauth' }, wallet], get_card_details: [{ type: 'noauth' }],
+    });
+  });
+
+  it('keeps a signed-in wallet across new chats, a restart and token expiry until revoked', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'onlycashbacks-oauth-'));
+    const now = Date.now();
+    try {
+      vi.stubEnv('OAUTH_TOKEN_DIRECTORY', directory);
+      await stopServer();
+      await startServer();
+      const grant = await authorization();
+      const tokens = await (await post('/oauth/token', grant)).json();
+      const wallet = async (token: string) => (await (await connect(token)).client.callTool({ name: 'list_cards', arguments: {} })).structuredContent;
+      expect(await wallet(tokens.access_token)).toMatchObject({ uid: 'test-user' });
+      expect(await wallet(tokens.access_token)).toMatchObject({ uid: 'test-user' });
+      await stopServer();
+      await startServer();
+      expect(await wallet(tokens.access_token)).toMatchObject({ uid: 'test-user' });
+      vi.spyOn(Date, 'now').mockReturnValue(now + 7 * 86400_000);
+      const headers = { Authorization: 'Bearer ' + tokens.access_token };
+      expect((await fetch(origin + '/mcp', { headers })).status).toBe(401);
+      const body = { grant_type: 'refresh_token', client_id: grant.client_id, refresh_token: tokens.refresh_token };
+      const results = await Promise.all([post('/oauth/token', body), post('/oauth/token', body)]);
+      expect(results.map(result => result.status).sort()).toEqual([200, 400]);
+      const renewed = await results.find(result => result.ok)!.json();
+      expect(await wallet(renewed.access_token)).toMatchObject({ uid: 'test-user' });
+      expect((await post('/oauth/revoke', { client_id: grant.client_id, token: renewed.refresh_token })).status).toBe(200);
+      await stopServer();
+      await startServer();
+      expect((await post('/oauth/token', { ...body, refresh_token: renewed.refresh_token })).status).toBe(400);
+      expect((await fetch(origin + '/mcp', { headers: { Authorization: 'Bearer ' + renewed.access_token } })).status).toBe(401);
+    } finally {
+      vi.restoreAllMocks();
+      rmSync(directory, { recursive: true, force: true });
     }
   });
   it('advertises Railway discovery and a usable authentication challenge', async () => {

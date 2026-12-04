@@ -110,9 +110,16 @@ export function createOnlyCashbacksServer(
     version: '1.0.0',
     description: 'Find the best credit/debit card for any purchase. Sign in with your OnlyCashbacks Google account for personalized recommendations.',
   });
+  const walletOAuth = { type: 'oauth2', scopes: ['wallet'] };
+  const noAuth = { type: 'noauth' };
+  const authRequired = () => ({
+    isError: true,
+    content: [{ type: 'text' as const, text: 'Connect this client using OnlyCashbacks OAuth to access your wallet.' }],
+    _meta: { 'mcp/www_authenticate': [AUTH_CHALLENGE] },
+  });
 
   // ─── Tool: authenticate ────────────────────────────────────────────
-  server.tool(
+  const authenticate = server.tool(
     'authenticate',
     setSessionUid ? 'Connect your local OnlyCashbacks wallet using a verified Firebase identity.' : 'Show the wallet connected through OnlyCashbacks OAuth.',
     {
@@ -123,7 +130,7 @@ export function createOnlyCashbacksServer(
     async ({ code, idToken }) => {
       if (!setSessionUid) {
         const uid = getSessionUid();
-        if (!uid) return { isError: true, content: [{ type: 'text', text: 'Connect this client using OnlyCashbacks OAuth to access your wallet.' }] };
+        if (!uid) return authRequired();
         const wallet = await getUserData(uid);
         return wallet ? signedInStatus(uid, wallet, 'Wallet connected through OAuth.') : walletUnavailable();
       }
@@ -217,7 +224,7 @@ export function createOnlyCashbacksServer(
   );
 
   // ─── Tool: find_best_card ──────────────────────────────────────────
-  server.tool(
+  const findBestCard = server.tool(
     'find_best_card',
     'Find the best credit/debit card for a purchase. Provide the merchant name and amount to get the optimal card recommendation with cashback calculations.',
     {
@@ -245,6 +252,7 @@ export function createOnlyCashbacksServer(
 
       // Enforce activation requirement: block personalized comparisons until sign-in succeeds
       if (!currentUid) {
+        if (!setSessionUid) return authRequired();
         return {
           content: [{
             type: 'text' as const,
@@ -379,7 +387,7 @@ export function createOnlyCashbacksServer(
   );
 
   // ─── Tool: list_cards ──────────────────────────────────────────────
-  server.tool(
+  const listCards = server.tool(
     'list_cards',
     'List all credit and debit cards supported by OnlyCashbacks.',
     {},
@@ -395,7 +403,7 @@ export function createOnlyCashbacksServer(
         const lines: string[] = [
           '## 💳 OnlyCashbacks Card Catalog\n',
           '🔒 **Account not connected**: Connect your account to view your saved wallet cards.\n',
-          `Run the \`authenticate\` tool to generate a sign-in link for this connection.\n`,
+          setSessionUid ? `Run the \`authenticate\` tool to generate a sign-in link for this connection.\n` : '',
           '---\n',
           '### All Supported Cards (System Directory)',
         ];
@@ -451,7 +459,7 @@ export function createOnlyCashbacksServer(
   );
 
   // ─── Tool: get_card_details ────────────────────────────────────────
-  server.tool(
+  const getCardDetails = server.tool(
     'get_card_details',
     'Get detailed information about a specific credit or debit card, including all benefits, exclusions, and lounge access.',
     {
@@ -485,6 +493,12 @@ export function createOnlyCashbacksServer(
       return formatCardDetails(card);
     }
   );
+  if (!setSessionUid) {
+    authenticate.update({ _meta: { securitySchemes: [walletOAuth] } });
+    findBestCard.update({ _meta: { securitySchemes: [walletOAuth] } });
+    listCards.update({ _meta: { securitySchemes: [noAuth, walletOAuth] } });
+    getCardDetails.update({ _meta: { securitySchemes: [noAuth] } });
+  }
 
   const onclose = server.server.onclose;
   server.server.onclose = () => {

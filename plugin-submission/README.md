@@ -30,7 +30,7 @@ Local integration tests use two independent OAuth accounts and different wallet 
 
 The live development connection and the creator's wallet have been exercised in the host. The changed server annotations and wallet filtering still require deploying the current repository changes. Public review cases are drafted in the manifest, with five positive and three negative cases. Their complete end-to-end host runs are not yet recorded and must be tested against the exact submission draft.
 
-The OAuth registrations, tokens and transport sessions currently reside in process memory. The server supports multiple isolated users on one replica. A restart requires reconnecting; horizontal replicas require a shared authorization/session store. This is an operational limitation, not a per-user hardcoding of the plugin.
+OAuth client registrations use a persistent signing key, and the public MCP service stores OAuth connections on its Railway volume. A restarted transport can initialize a new session with the existing OAuth connection. The service runs on one replica.
 
 ## Next preparation stages
 

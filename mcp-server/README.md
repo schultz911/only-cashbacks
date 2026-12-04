@@ -79,7 +79,7 @@ Keep `only-cashbacks.up.railway.app` in Firebase Authentication's authorized dom
 
 The standalone sign-in page also initializes App Check with reCAPTCHA Enterprise before making Auth requests. Configure `VITE_RECAPTCHA_SITE_KEY` with the same public key registered for the wallet app, and allow the Railway domain on that key. Missing or invalid App Check tokens can cause Google sign-in to surface `auth/internal-error` when Authentication enforcement is enabled.
 
-OAuth access tokens expire after one hour. Refresh tokens rotate within a maximum 24-hour login period. Clients must include the bearer token on every request to an OAuth-authenticated session. Anonymous connections can use manual pairing.
+OAuth access tokens expire after one hour. Refresh tokens rotate until the OAuth grant or Firebase identity is revoked. Clients must include the bearer token on every request to an OAuth-authenticated session. Attach a private Railway volume to the public MCP service to preserve connections across deploys. On other single-instance hosts, set `OAUTH_TOKEN_DIRECTORY` to a private persistent directory. Without persistent storage, restarting the server clears its OAuth connections.
 
 Set a persistent, cryptographically random `OAUTH_CLIENT_SIGNING_KEY` (at least 32 bytes) in deployment variables. New client registrations contain signed callback hashes and remain valid across restarts. Preserve this key across deploys; rotating it invalidates existing signed registrations. For pre-upgrade opaque IDs, configure `OAUTH_REGISTERED_CLIENTS_JSON` as an object mapping each verified existing client ID to its exact registered callback URLs. Without a signing key, a temporary key is generated and registrations stop working after a restart.
 

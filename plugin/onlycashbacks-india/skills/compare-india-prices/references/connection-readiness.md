@@ -8,7 +8,7 @@ Server: https://only-cashbacks.up.railway.app/mcp. OAuth metadata and OnlyCashba
 
 Call authenticate and list_cards in the current connection. Only use that account's cardSelection.cardIds and saved usage/settings. The app's displayed selected cards are owned by that account. Explicit walletCards: [] selects all supported cards and is not an empty wallet. No additional ownership confirmation is required for the displayed selection.
 
-Do not disclose or infer another account's cards, billing dates or usage. A new login, expired token or redeploy requires fresh account verification. A card-specific offer outside the authenticated selection is not eligible.
+Do not disclose or infer another account's cards, billing dates or usage. Reuse the host's OAuth connection across chats and let the host refresh expired access tokens. A card-specific offer outside the authenticated selection is not eligible.
 
 ## Recover correctly
 

@@ -32,6 +32,7 @@ Source of truth: `.env.example`
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | No | Inline JSON string of Firebase service account credentials | None |
 | `FIREBASE_DATABASE_ID` | No | Firestore database identifier override | `ai-studio-onlycashbacks-9dfa3f2d-5762-4049-a6c8-583bd3c24948` |
 | `OAUTH_CLIENT_SIGNING_KEY` | No | Cryptographic key (32+ bytes) for signing dynamic OAuth client registrations | In-memory ephemeral |
+| `OAUTH_TOKEN_DIRECTORY` | No | Private persistent directory for OAuth connections on a single replica | `oauth-connections` inside the Railway volume, or process memory when no volume is mounted |
 | `OAUTH_REGISTERED_CLIENTS_JSON` | No | JSON mapping existing client IDs to authorized callback URLs | None |
 | `DISABLE_HMR` | No | Disables Vite Hot Module Replacement in sandboxed web agents | `false` |
 
